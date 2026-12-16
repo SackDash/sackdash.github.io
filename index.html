@@ -1287,7 +1287,7 @@ window.addEventListener('pagehide',()=>{if(online)leaveRoom()});
 <script>
 "use strict";
 // Only enable this link when the owner supplies a public tipping page.
-const supportPage='';
+const supportPage='https://ko-fi.com/foothillsarcade';
 const portable=globalThis.location?.protocol==='file:'||!!globalThis.localEdition;
 let counts={},playerToken='',checkpoints=[],candidate=null,scoreLevel=0,scoreFrom='menu';
 let boardData=null,boardNote='',pendingScore=false,scoreRequest=0;
@@ -1396,7 +1396,7 @@ function supportScreen(){
  button('COPY GAME LINK',m,y+108,198,async()=>{
  try{await navigator.clipboard.writeText(linkURL);shareNote='LINK COPIED!'}catch{shareNote='SACKDASH.GITHUB.IO'}
  },true);
- if(supportPage)button('TIP ON KO-FI',m,y+143,198,()=>window.open(supportPage,'_blank','noopener,noreferrer'));
+ if(supportPage)button('SUPPORT ON KO-FI',m,y+143,198,()=>window.open(supportPage,'_blank','noopener,noreferrer'));
  else text('FREE TO PLAY. NO DOWNLOAD.',m,y+151,mint);
  text(shareNote||'SACKDASH.GITHUB.IO',m,y+179,gold,1,'center',1);
  link('BACK',m,y+202,()=>go('menu'))
