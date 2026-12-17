@@ -7,19 +7,21 @@
 <title>Sleigh Rush • Foothills Arcade</title>
 <meta name="description" content="Fly Santa's sleigh across a snowy village, dodge air traffic and deliver gifts to glowing chimneys before dawn.">
 <link rel="icon" href="../star.svg">
-<link rel="stylesheet" href="../style.css">
+<link rel="stylesheet" href="../style.css?v=duels">
 </head>
 <body>
 <main>
 <h1 class="sr">Sleigh Rush</h1>
-<p class="sr" id="guide">Fly with WASD, the arrow keys or a drag. Follow the gold arrow to the marked chimney. Press Space or tap the present button to deliver. Pause with Escape or P.</p>
+<p class="sr" id="guide">Fly with WASD, the arrow keys or a drag. Follow the gold arrow to the marked chimney. Press Space or tap the present button to deliver. In solo mode pause with Escape or P. Multiplayer gives two pilots 45 seconds and three lives each. Most presents wins.</p>
 <canvas id="art" aria-label="Santa flying over the village" aria-describedby="guide"></canvas>
+<input type="text" id="room-code" aria-label="Six-character room code" placeholder="ABC123" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" hidden>
 <nav aria-label="Flight controls"></nav>
 <div class="sr" role="status" aria-live="polite" id="status"></div>
 <noscript>Turn on JavaScript to play Sleigh Rush.</noscript>
 </main>
 <script src="../pixel.js"></script>
 <script src="../winter.js"></script>
-<script src="flight.js"></script>
+<script src="duels.js"></script>
+<script src="flight.js?v=duels"></script>
 </body>
 </html>

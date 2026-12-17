@@ -174,14 +174,14 @@ function obstacle(type,x,y,dir,clock){
 }
 function announce(str){statusLine.textContent=str}
 function setMode(next){
- mode=next;held.clear();stick=null;carry=0;rendered='';focus='';hover='';
- if(mode!=='fly')announce({title:'Sleigh Rush',help:'How to play',pause:'Paused',end:'Flight over. '+game?.score+' gifts delivered.'}[mode])
+ mode=next;if(next!=='code'){codeInput.hidden=true;codeInput.blur()}held.clear();stick=null;carry=0;rendered='';focus='';hover='';
+ if(mode!=='fly')announce({title:'Sleigh Rush',help:'How to play',pause:'Paused',end:'Flight over. '+game?.score+' gifts delivered.'}[mode]||'')
 }
 function begin(){
- let face=Math.random()<.5?-1:1;
+ let face=duelRoom?(duelRoom.seat===0?1:-1):(Math.random()<.5?-1:1);
  game={x:0,y:altitude(.49),vx:0,vy:0,dir:face,scroll:-W/2+face*Math.min(36,W*.09),elapsed:0,
-  active:false,hp:3,immune:0,score:0,oldBest:best,target:face*(Math.random()<.5?1:2),
-  time:flightTime,packages:[],bits:[],popups:[],cooldown:0,blink:0,combo:0,runBest:0,
+  active:!!duelRoom,hp:3,immune:0,score:0,oldBest:best,target:face*(duelRoom?1:(Math.random()<.5?1:2)),
+  time:duelRoom?45:flightTime,packages:[],bits:[],popups:[],cooldown:0,blink:0,combo:0,runBest:0,
   lanes:[
    stream('satellite',-157*face,34*face,680,.03,.065,.82),
    stream('plane',365*face,-74*face,750,.269,.105,1),
@@ -190,13 +190,16 @@ function begin(){
    {...stream('birds',-243*face,48*face,610,.42,.1,1.4),tallOnly:true},
    {...stream('balloon',293*face,-10*face,700,.935,.092,1.24),tallOnly:true}
   ]};
+ if(duelRoom){setMode('countdown');announce('Get ready for 45 seconds. Three hits lock your score.');return}
  setMode('fly');announce('Follow the gold arrow. Fly with arrows or a drag, then drop a present.');chime([392,523,659,784])
 }
 function pause(){
+ if(duelRoom){held.clear();stick=null;return}
  if(mode==='fly'){frozenTime=t;setMode('pause')}
  else if(mode==='pause'){setMode('fly');chime([660,880])}
 }
 function finish(){
+ if(duelRoom){lockFlight();return}
  frozenTime=t;setMode('end');chime(game.hp?[523,659,784,1046]:[392,330,262,196],.145)
 }
 function closeEnough(){return Math.abs(game.x-shapeHouse(game.target).x)<=tolerance}
@@ -209,21 +212,22 @@ function burst(x,y,hue,n){
 function pop(x,y,msg,color){game.popups.push({x,y,msg,color,life:.95})}
 function delivery(hit){
  const g=game;g.score++;g.combo++;g.runBest=Math.max(g.runBest,g.combo);
- if(g.score>best){best=g.score;saveKey(bestKey,best)}
- let reward=g.score%5===0&&g.hp<3;
+ if(!duelRoom&&g.score>best){best=g.score;saveKey(bestKey,best)}
+ let reward=!duelRoom&&g.score%5===0&&g.hp<3;
  if(reward)g.hp++;
  pop(hit.x,hit.y-25,reward?'+1 HEART':'+1 GIFT',reward?'#ff9aa4':gold);
  burst(hit.x,hit.y-8,gold,32);chime(reward?[523,659,784,1046,1318]:[659,880,1109]);
  // Pick a different roof in either direction, usually continuing along the street.
  const sign=g.dir*(Math.random()>.32?1:-1);
- g.target+=sign*floor(randomBetween(2,Math.min(6,4+g.score/6)));
+ g.target+=sign*(duelRoom?routeLength(g.score):floor(randomBetween(2,Math.min(6,4+g.score/6))));
+ if(duelRoom)requestSync();
  if(g.score===5||g.score===10){
   const bird=g.score===5;g.lanes.push(stream(bird?'birds':'plane',g.x+sign*(W*.6+80),sign*(bird?-54:-83),bird?730:890,bird?.55:.79,.19,1.48))
  }
  announce(g.score+' delivered. Next house to the '+(g.x<shapeHouse(g.target).x?'right':'left'))
 }
 function drop(auto=false){
- if(mode!=='fly')return;
+ if(mode!=='fly'||(duelRoom&&(duelRoom.confirm||performance.now()>=duelRoom.deadline)))return;
  const g=game;
  if(g.cooldown>0||g.packages.length)return;
  let goal=shapeHouse(g.target),good=closeEnough();
@@ -237,7 +241,7 @@ function damage(type){
  burst(g.x,g.y,candy,16);pop(g.x,g.y-28,'OUCH!','#ff9a9f');
  chime([233,174,117],.11);
  announce('Hit '+type+'. '+g.hp+' hearts remaining.');
- if(!g.hp)finish()
+ if(!g.hp)finish();else if(duelRoom)requestSync()
 }
 function tick(dt){
  const g=game;if(mode!=='fly')return;
@@ -246,13 +250,13 @@ function tick(dt){
  if(stick){x=stick.dx;y=stick.dy}
  if(x||y)g.active=true;
  if(!g.active)return;
- g.elapsed+=dt;g.time=Math.max(0,flightTime-g.elapsed);g.immune=Math.max(0,g.immune-dt);g.blink=Math.max(0,g.blink-dt);g.cooldown=Math.max(0,g.cooldown-dt);
+ g.elapsed+=dt;if(!duelRoom)g.time=Math.max(0,flightTime-g.elapsed);g.immune=Math.max(0,g.immune-dt);g.blink=Math.max(0,g.blink-dt);g.cooldown=Math.max(0,g.cooldown-dt);
  if(g.time<=0){
   const lastGift=g.packages.find(p=>p.good);
   if(lastGift)delivery(lastGift.goal);
   g.packages=[];finish();return
  }
- const maxV=Math.min(167,W*.42);
+ const maxV=duelRoom?160:Math.min(167,W*.42);
  g.vx+=(x*maxV-g.vx)*dt*(x?9:14);
  g.vy+=(y*clamp((lowEdge-topEdge)*.98,123,250)-g.vy)*dt*(y?10:15);
  if(Math.abs(g.vx)>8)g.dir=Math.sign(g.vx);
@@ -370,8 +374,9 @@ function hud(){
  text(String(g.score).padStart(2,'0'),m-35,13,cream,2,'left',1);
  rect(m-2,11,1,18,'#595382');
  text(clockString(),m+32,13,g.time<11?'#ff6b73':gold,2,'center',1);
- if(mode!=='fly')return;
- audioButton(W-48,20);smallControl('Pause','pause',W-20,20,pause);
+ if(mode!=='fly'||duelRoom?.confirm)return;
+ audioButton(W-48,20);
+ if(duelRoom)raceHud();else smallControl('Pause','pause',W-20,20,pause);
  if(!g.active){
   const instruction=useTouch?'DRAG TO FLY':'WASD OR ARROWS TO FLY';
   const w=instruction.length*7+16,y=compact?street+62:46;
@@ -435,11 +440,13 @@ function titleScreen(){
   satellite(m-113,heroY-37+sin(t)*4,t)
  }
  let y0=base+(compact?218:181);
- menuButton('START FLIGHT',y0,begin);
- menuButton('HOW TO PLAY',y0+39,()=>{setMode('help');chime([659])},false,false);
- const yb=y0+83;
- badge(m-61,yb-5,122,19);icon('star',m-48,yb+4,gold);
- punch('BEST '+String(best).padStart(2,'0')+' GIFTS',m+6,yb+1,cream);
+ menuButton('SOLO FLIGHT',y0,begin);
+ menuButton('MULTIPLAYER',y0+38,multiMenu,false);
+ const yb=y0+84;
+ badge(m-105,yb-6,105,19);icon('star',m-94,yb+3,gold);
+ punch('BEST '+String(best).padStart(2,'0'),m-50,yb,cream);
+ const on=hit('HOW TO PLAY',m+4,yb-9,102,25,()=>{setMode('help');chime([659])});
+ badge(m+6,yb-6,98,19,on?gold:'#7671b6');punch('HOW TO PLAY',m+55,yb,on?gold:ice);
  homeButton();settings()
 }
 function panel(title,h){
@@ -482,15 +489,22 @@ function results(){
 }
 function paint(){
  hitList=[];
- if(mode==='title'||mode==='help'){
+ if(['multi','code','lobby','countdown','locked','duelEnd'].includes(mode)){
+  multiScreen()
+ }else if(mode==='title'||mode==='help'){
   if(mode==='help'){scene(round(t*23),t);help()}else titleScreen()
  }else{
-  fly();if(mode==='pause')paused();if(mode==='end')results()
+  fly();if(duelRoom?.confirm)quitPanel();else if(mode==='pause')paused();if(mode==='end')results()
  }
  controls()
 }
 function keyDown(e){
  if(e.metaKey||e.altKey||e.ctrlKey)return;
+ if(e.target===codeInput&&e.key!=='Escape'){if(e.key==='Enter'){e.preventDefault();connectDuel('join')}return}
+ if(e.key==='Escape'&&(duelRoom||mode==='multi'||mode==='code')){
+  if(!e.repeat)multiBack();paint();return
+ }
+ if(duelRoom?.confirm){menuKeys(e);return}
  if(e.key==='Escape'||e.code==='KeyP'){
   if(e.repeat)return;
   if(mode==='fly'||mode==='pause')pause();else if(mode==='help'||mode==='end')setMode('title');
@@ -506,7 +520,7 @@ function keyDown(e){
 }
 function touchPoint(e){return {x:e.clientX*W/innerWidth,y:e.clientY*H/innerHeight}}
 screenArt.addEventListener('pointerdown',e=>{
- if(mode!=='fly'||stick)return;
+ if(mode!=='fly'||stick||duelRoom?.confirm)return;
  useTouch=true;
  let p=touchPoint(e);
  const fixed=Math.hypot(p.x-43,p.y-(H-43))<34;
@@ -527,6 +541,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden&&mode==='fl
 window.addEventListener('resize',refresh);
 function frame(now){
  let dt=Math.min(.1,Math.max(0,(now-prev)/1000));prev=now;
+ if(duelRoom?.round)roundClock(now);
  if(mode==='fly'){
   carry+=dt;
   while(carry>=step&&mode==='fly'){carry-=step;tick(step)}
@@ -535,4 +550,4 @@ function frame(now){
  else t=fineMotion?now*.001:0;
  paint();requestAnimationFrame(frame)
 }
-refresh();requestAnimationFrame(frame)
+refresh();openInvitation();requestAnimationFrame(frame)

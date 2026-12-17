@@ -60,7 +60,7 @@ function sack(x,y,s=1){
 const title=wordmark('FOOTHILLS','ARCADE',3);
 const games=[
  {name:'Sack Dash',url:'sack-dash/',logo:wordmark('SACK','DASH',2),players:'1-4 PLAYERS'},
- {name:'Sleigh Rush',url:'sleigh-rush/',logo:wordmark('SLEIGH','RUSH',2),players:'1 PLAYER'}
+ {name:'Sleigh Rush',url:'sleigh-rush/',logo:wordmark('SLEIGH','RUSH',2),players:'1-2 PLAYERS'}
 ];
 let pageIndex=0;
 for(const game of extraGames){
@@ -195,23 +195,25 @@ function cabinet(i,x,y){
   }
  });
  let mid=y+136;
- icon('person',x+18,mid,i?mint:'#ffa074');if(!i)icon('person',x+24,mid+1,gold);
- text(game.players.slice(0,12),x+(i?29:34),mid-3,ice,1,'left',1);
+ icon('person',x+18,mid,i?mint:'#ffa074');if(i<=1)icon('person',x+24,mid+1,gold);
+ text(game.players.slice(0,12),x+(i<=1?34:29),mid-3,ice,1,'left',1);
  keycap(x+119,mid-12,80,24,hover);
  icon('play',x+132,mid-1,'#4e2033');text('PLAY',x+165,mid-8,'#4e2033',2,'center',1);
  if(hover)for(let a of [-1,1])sparkle(x+(a===1?cardW:0),y+20+sin(t*4+a)*4,3,gold)
 }
 function footer(x,y){
- for(let [offset,name,symbol,color,url] of [[-65,'KO-FI','heart','#ff6577','https://ko-fi.com/foothillsarcade'],[37,'@FOOTHILLSARCADE','ig','#ff9cd4','https://www.instagram.com/foothillsarcade/']]){
-  let w=name.length*7+29;
-  let on=hit(symbol==='ig'?'Instagram @foothillsarcade':'Support on Ko-fi',x+offset-w/2,y-11,w,22,null,url,true);
+ for(let [offset,name,symbol,color,url] of [[-71,'SUPPORT CREATOR','heart','#ff6577','https://ko-fi.com/foothillsarcade'],[68,'@FOOTHILLSARCADE','ig','#ff9cd4','https://www.instagram.com/foothillsarcade/']]){
+  const narrow=W<300;
+  if(narrow)offset=symbol==='ig'?60:-63;
+  let w=name.length*(narrow?6:7)+(narrow?23:27);
+  let on=hit(symbol==='ig'?'Instagram @foothillsarcade':'Support Creator',x+offset-w/2,y-11,w,22,null,url,true);
   box(x+offset-w/2,y-9,w,19,on?'#342c6b':'#14143bee',3);
   icon(symbol,x+offset-w/2+11,y,color);
   const left=x+offset-w/2+20;
   if(symbol==='ig'){
    stamp(['.wwww.','w....w','w.www.','w.w.w.','w.www.','w.....','.wwww.'],left,y-3,{w:ice});
   }
-  text(name,left,y-3,on?gold:ice,1,'left',1)
+  text(name,left,y-3,on?gold:ice,1,'left',narrow?0:1)
  }
 }
 function paint(){
