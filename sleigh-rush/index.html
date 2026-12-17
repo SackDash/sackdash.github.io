@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#141241">
+<title>Sleigh Rush • Foothills Arcade</title>
+<meta name="description" content="Fly Santa's sleigh across a snowy village, dodge air traffic and deliver gifts to glowing chimneys before dawn.">
+<link rel="icon" href="../star.svg">
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<main>
+<h1 class="sr">Sleigh Rush</h1>
+<p class="sr" id="guide">Fly with WASD, the arrow keys or a drag. Follow the gold arrow to the marked chimney. Press Space or tap the present button to deliver. Pause with Escape or P.</p>
+<canvas id="art" aria-label="Santa flying over the village" aria-describedby="guide"></canvas>
+<nav aria-label="Flight controls"></nav>
+<div class="sr" role="status" aria-live="polite" id="status"></div>
+<noscript>Turn on JavaScript to play Sleigh Rush.</noscript>
+</main>
+<script src="../pixel.js"></script>
+<script src="../winter.js"></script>
+<script src="flight.js"></script>
+</body>
+</html>
