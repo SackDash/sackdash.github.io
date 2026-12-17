@@ -27,7 +27,77 @@ body{-webkit-user-select:none;-webkit-touch-callout:none;overscroll-behavior:non
 <nav id="controls"  aria-label="Game controls"></nav>
 <div role="status" aria-live="polite" id="announcer"></div>
 </main>
+<div id="loading-game" role="status" style="position:fixed;inset:0;display:grid;place-items:center;background:#151431;color:#ffe691;font:700 18px monospace">Loading Sack Dash…</div>
 <script>
+// Only the embedded game connects to the publishing platform.
+async function loadPlatform() {
+  if (window.self === window.top && !new URLSearchParams(location.search).has('useLocalSdk')) return null;
+  const sdk=await new Promise(done=>{
+    const file=document.createElement('script');
+    file.onload=()=>done(window.CrazyGames?.SDK);
+    file.onerror=()=>done(null);
+    file.src='https://sdk.crazygames.com/crazygames-sdk-v3.js';
+    document.head.appendChild(file);
+  });
+  if(!sdk) return null;
+  await sdk.init();
+  return ['crazygames','local'].includes(sdk.environment)?sdk:null;
+}
+async function launchArcade(){
+  const limit=new Promise(r=>setTimeout(()=>r(null),11000));
+  const platform=await Promise.race([loadPlatform().catch(()=>null),limit]);
+  const cg=platform?.game;
+  // Save progress through the Data module. Keep the anonymous leaderboard token on this device.
+  const progressStore={
+    getItem(k){return platform && k!=='dashRunner'?platform.data.getItem(k):localStorage.getItem(k)},
+    setItem(k,v){return platform && k!=='dashRunner'?platform.data.setItem(k,String(v)):localStorage.setItem(k,v)}
+  };
+  let platformMuted=!!cg?.settings?.muteAudio,playingNow=false,reportedRoom='',joinable=false;
+  function gameEvent(key,argument){
+    if(!cg)return;
+    try {
+      let result=argument===undefined?cg[key]():cg[key](argument);
+      result?.catch?.(()=>{});
+    }catch{}
+  }
+  function portalFrame(running,room,free){
+    if(!cg)return;
+    running=!!running&&!document.hidden;
+    if(running!==playingNow){playingNow=running;gameEvent(running?'gameplayStart':'gameplayStop')}
+    const next=room?.code||'';
+    if(reportedRoom!==next){
+      if(reportedRoom) gameEvent('leftRoom');
+      reportedRoom=next;joinable=null;
+    }
+    if(next&&free!==joinable){
+      joinable=free;
+      gameEvent('updateRoom',{roomId:next,isJoinable:free,inviteParams:{roomName:next}});
+    }
+  }
+  function portalInvite(code){
+    try{const link=cg?.inviteLink({roomName:code});if(typeof link==='string'&&link.startsWith('https://'))return link}catch{}
+    return code;
+  }
+  function startPortal(open,refreshStatus) {
+    document.getElementById('loading-game')?.remove();
+    if(!cg)return;
+    gameEvent('addSettingsChangeListener',opts=>{
+      platformMuted=!!opts.muteAudio;
+      if(audio&&platformMuted&&audio.state==='running')audio.suspend().catch(()=>{});
+      if(audio&&!platformMuted&&!document.hidden&&audio.state==='suspended')audio.resume().catch(()=>{});
+    });
+    document.addEventListener('visibilitychange',refreshStatus);
+    window.addEventListener('pagehide',()=>portalFrame(false,null,false));
+    let receive=params=>{
+      const value=String(params?.roomName||'').toUpperCase();
+      if(!/^[A-Z2-9]{6}$/.test(value))return false;
+      open(value);return true;
+    };
+    gameEvent('addJoinRoomListener',receive);
+    if(!receive(cg.inviteParams)&&cg.isInstantMultiplayer)open('');
+  }
+
+
 "use strict";
 const screenArt = document.getElementById("art");
 let ctx=screenArt.getContext("2d",{alpha:false}), W,H,t=0;
@@ -203,7 +273,7 @@ function needed(k,j){return Math.max(0,(j-(k===3?3:1))*5+(k-2))}
 function rewardAt(level){let k=(level-1)%5;return gearNames[k][floor((level-1)/5)+(k===0?3:1)]}
 function restoreLooks(){
  let original=looks;
- try{let saved=JSON.parse(localStorage.getItem('dashLooks'));if(Array.isArray(saved)&&saved.length===2)original=saved}catch{}
+ try{let saved=JSON.parse(progressStore.getItem('dashLooks'));if(Array.isArray(saved)&&saved.length===2)original=saved}catch{}
  looks=original.map((v,i)=>variants.map((limit,k)=>{
  let j=v?.[k];
  if(!Number.isInteger(j)||j<0||j>=limit)j=k===8?(v?.[0]||0):k===9?2:0;
@@ -216,7 +286,7 @@ function changeLook(k,j){
  trial=null;
  if(k>=3&&k<=7&&needed(k,j)>cleared){trial={k,j};return}
  a[k]=j;
- try{if((k===0||k===8)&&!editor)localStorage.setItem('colorSet','yes');localStorage.setItem('dashLooks',JSON.stringify(looks))}catch{}
+ try{if((k===0||k===8)&&!editor)progressStore.setItem('colorSet','yes');progressStore.setItem('dashLooks',JSON.stringify(looks))}catch{}
 }
 function closet(back='menu'){editor=0;editPage=0;trial=null;closetReturn=back;go('dress')}
 function dress(){
@@ -1140,7 +1210,7 @@ async function connect(op){
  let n=++joinAttempt;
  connecting=true;netMessage='CONNECTING...';
  try{
- let look=[...looks[0]];try{if(!localStorage.getItem('colorSet'))look[0]=-1}catch{}
+ let look=[...looks[0]];try{if(!progressStore.getItem('colorSet'))look[0]=-1}catch{}
  let a=performance.now(),d=await send({op,code:codeEntry.value,look});
  if(n!==joinAttempt){if(d.ticket)send({op:'leave',code:d.code,ticket:d.ticket}).catch(()=>{});return}
  if(d.error){netMessage=d.error;return}
@@ -1211,7 +1281,7 @@ async function sync(){
 function onlineClock(){return (performance.now()-online.localStart)/1000}
 function copyCode(){
  if(!online)return;
- let code=online.code;
+ let code=portalInvite(online.code);
  if(!navigator.clipboard?.writeText){netMessage='SHARE THE SIX CHARACTERS ABOVE';return}navigator.clipboard.writeText(code).then(()=>{lastCopy=performance.now()+1600}).catch(()=>{netMessage='SHARE THE SIX CHARACTERS ABOVE'})
 }
 function multiplayerScreen(){
@@ -1232,8 +1302,8 @@ function multiplayerScreen(){
  }else if(state==='lobby'){
  const o=online,y=panel('PRIVATE ROOM',284,245);
  text('ROOM CODE',m-50,y+41,'#c9cbff');text(o.code,m-50,y+55,cream,2,'center',1);
- button('COPY',m+58,y+41,75,copyCode);
- text(lastCopy>performance.now()?'CODE COPIED':o.members.length+' / 4 KIDS READY',m,y+83,mint);
+ button(cg?'INVITE':'COPY',m+58,y+41,82,copyCode);
+ text(lastCopy>performance.now()?'COPIED!':o.members.length+' / 4 KIDS READY',m,y+83,mint);
  for(let i=0;i<4;i++){
  let u=o.members.find(v=>v.slot===i),x=m-96+i*64;
  box(x-28,y+99,57,55,u?'#413976':'#302956');
@@ -1289,12 +1359,12 @@ const portable=!['https://sackdash.github.io','https://foothillsarcade.github.io
 let counts={},playerToken='',checkpoints=[],candidate=null,scoreLevel=0,scoreFrom='menu';
 let boardData=null,boardNote='',pendingScore=false,scoreRequest=0;
 try{
- counts=JSON.parse(localStorage.getItem('dashCounters')||'{}')||{};
- playerToken=localStorage.getItem('dashRunner')||''
+ counts=JSON.parse(progressStore.getItem('dashCounters')||'{}')||{};
+ playerToken=progressStore.getItem('dashRunner')||''
 }catch{}
 function countEvent(name){
  counts[name]=(Number(counts[name])||0)+1;
- try{localStorage.setItem('dashCounters',JSON.stringify(counts))}catch{}
+ try{progressStore.setItem('dashCounters',JSON.stringify(counts))}catch{}
 }
 function checkpoint(p,final=false){
  const at=round(time*1000),prior=checkpoints.at(-1)?.[0]||0;
@@ -1346,7 +1416,7 @@ async function scoreCall(op){
  try{
  if(!/^[a-f0-9]{32}$/.test(playerToken)){
  playerToken=Array.from(crypto.getRandomValues(new Uint8Array(16)),v=>v.toString(16).padStart(2,'0')).join('');
- try{localStorage.setItem('dashRunner',playerToken)}catch{}
+ try{progressStore.setItem('dashRunner',playerToken)}catch{}
  }
  const d=await send({op,level:scoreLevel,token:playerToken,...(op==='postTime'?candidate:{})});
  if(req!==scoreRequest)return;
@@ -1386,12 +1456,12 @@ let state='menu',mode=2,players=[],time=0,count=0,best=0,winner=0,record=false,b
 const held=new Set(),touches=new Map();
 let audio,enabled=true,ox=0,oy=0,mobile=matchMedia('(pointer: coarse)').matches,offset=0;
 let actions=[],focusIndex=-1,hover=-1,focusKey=false,buttonsDirty=true;
-try{enabled=localStorage.getItem('dashAudio')!=='off'}catch{}
-function initSound(){
+try{enabled=progressStore.getItem('dashAudio')!=='off'}catch{}
+function initSound(){if(platformMuted)return;
  try{if(!audio)audio=new AudioContext();if(audio.state==='suspended')audio.resume()}catch{}
 }
 function sound(notes,speed=.085){
- if(!enabled||!audio)return;
+ if(platformMuted||!enabled||!audio)return;
  notes.forEach((n,i)=>{
  if(!n)return;
  let o=audio.createOscillator(),g=audio.createGain(),a=audio.currentTime+i*speed;
@@ -1437,10 +1507,10 @@ for(let part=0;part<3;part++)titles[part].split('|').forEach((name,n)=>{
 let chapter=0,cleared=0,records=[],editor=0,notice=0,page=0,reason='',newItem=false;
 function readProgress(){
  try{
- let v=JSON.parse(localStorage.getItem('dashStoryV3'));
+ let v=JSON.parse(progressStore.getItem('dashStoryV3'));
  if(v&&Array.isArray(v.records)){cleared=Math.max(0,Math.min(60,v.cleared|0));records=v.records.slice(0,60)}
  else{
- let old=JSON.parse(localStorage.getItem('dashStoryV2'));
+ let old=JSON.parse(progressStore.getItem('dashStoryV2'));
  if(old&&Array.isArray(old.records)){
  cleared=Math.max(0,Math.min(5,Math.max(old.unlocked|0,old.records.filter(v=>v>0).length)));
  saveProgress()
@@ -1449,7 +1519,7 @@ function readProgress(){
  }catch{}
  chapter=Math.min(cleared,59)
 }
-function saveProgress(){try{localStorage.setItem('dashStoryV3',JSON.stringify({cleared,records}))}catch{}}
+function saveProgress(){try{progressStore.setItem('dashStoryV3',JSON.stringify({cleared,records}))}catch{}}
 function story(){mode=1;page=floor(chapter/20);go('chapters')}
 function selectLevel(i){if(i>cleared||i<0||i>=chapters.length){sound([156]);return}chapter=i;page=floor(i/20);best=records[i]||0;choose(1)}
 function storyList(){
@@ -1665,7 +1735,7 @@ function link(label,x,y,fn,ic){
  box(x-w/2-5,y-4,w+10,16,'#110f38cc');if(ic)icon(ic,x-w/2+6,y+4,c);
  text(label,x+(ic?9:0),y,c,1,'center',1,ink)
 }
-function speaker(x,y){control(enabled?'Mute sound':'Enable sound',x,y,()=>{enabled=!enabled;try{localStorage.setItem('dashAudio',enabled?'on':'off')}catch{}if(enabled)sound([659,880]);buttonsDirty=true},enabled?'sound':'mute')}
+function speaker(x,y){control(enabled?'Mute sound':'Enable sound',x,y,()=>{enabled=!enabled;try{progressStore.setItem('dashAudio',enabled?'on':'off')}catch{}if(enabled)sound([659,880]);buttonsDirty=true},enabled?'sound':'mute')}
 function menu(){
  let m=round(W/2),a=offset;
  if(a){
@@ -1753,7 +1823,11 @@ function touchPad(){
  ctx.globalAlpha=1;
  }
 }
+function shareStatus(){
+ portalFrame(state==='run'&&!online?.finish,online,state==='lobby'&&!!online&&online.members.length<4);
+}
 function render(){
+ shareStatus();
  actions=[];
  if(menuStates.includes(state))menu();else backdrop();
  if(['multi','join','lobby','onlineWon','quit'].includes(state))multiplayerScreen();
@@ -1825,8 +1899,17 @@ function frame(now){
 readProgress();restoreLooks();logo=makeLogo();go('menu');render();requestAnimationFrame(frame)
 
 
-document.addEventListener('visibilitychange',()=>{if(document.hidden){held.clear();touches.clear();if(!online&&(state==='run'||state==='countdown'))pause();if(audio?.state==='running')audio.suspend().catch(()=>{})}else if(enabled&&audio?.state==='suspended')audio.resume().catch(()=>{})});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){held.clear();touches.clear();if(!online&&(state==='run'||state==='countdown'))pause();if(audio?.state==='running')audio.suspend().catch(()=>{})}else if(enabled&&!platformMuted&&audio?.state==='suspended')audio.resume().catch(()=>{})});
 
-</script>
-</body>
-</html>
+
+startPortal(code=>{
+ if(code&&online?.code===code)return;
+ leaveRoom();
+ if(code){codeEntry.value=code;go('join');connect('join')}
+ else connect('create');
+},shareStatus);
+
+}
+launchArcade();
+
+</script></body></html>

@@ -33,7 +33,77 @@ body{-webkit-user-select:none;-webkit-touch-callout:none;overscroll-behavior:non
 <div class="sr" role="status" aria-live="polite" id="status"></div>
 <noscript>Turn on JavaScript to play Sleigh Rush.</noscript>
 </main>
+<div id="loading-game" role="status" style="position:fixed;inset:0;display:grid;place-items:center;background:#151431;color:#ffe691;font:700 18px monospace">Loading Sleigh Rush…</div>
 <script>
+// Only the embedded game connects to the publishing platform.
+async function loadPlatform() {
+  if (window.self === window.top && !new URLSearchParams(location.search).has('useLocalSdk')) return null;
+  const sdk=await new Promise(done=>{
+    const file=document.createElement('script');
+    file.onload=()=>done(window.CrazyGames?.SDK);
+    file.onerror=()=>done(null);
+    file.src='https://sdk.crazygames.com/crazygames-sdk-v3.js';
+    document.head.appendChild(file);
+  });
+  if(!sdk) return null;
+  await sdk.init();
+  return ['crazygames','local'].includes(sdk.environment)?sdk:null;
+}
+async function launchArcade(){
+  const limit=new Promise(r=>setTimeout(()=>r(null),11000));
+  const platform=await Promise.race([loadPlatform().catch(()=>null),limit]);
+  const cg=platform?.game;
+  // Save progress through the Data module. Keep the anonymous leaderboard token on this device.
+  const progressStore={
+    getItem(k){return platform && k!=='dashRunner'?platform.data.getItem(k):localStorage.getItem(k)},
+    setItem(k,v){return platform && k!=='dashRunner'?platform.data.setItem(k,String(v)):localStorage.setItem(k,v)}
+  };
+  let platformMuted=!!cg?.settings?.muteAudio,playingNow=false,reportedRoom='',joinable=false;
+  function gameEvent(key,argument){
+    if(!cg)return;
+    try {
+      let result=argument===undefined?cg[key]():cg[key](argument);
+      result?.catch?.(()=>{});
+    }catch{}
+  }
+  function portalFrame(running,room,free){
+    if(!cg)return;
+    running=!!running&&!document.hidden;
+    if(running!==playingNow){playingNow=running;gameEvent(running?'gameplayStart':'gameplayStop')}
+    const next=room?.code||'';
+    if(reportedRoom!==next){
+      if(reportedRoom) gameEvent('leftRoom');
+      reportedRoom=next;joinable=null;
+    }
+    if(next&&free!==joinable){
+      joinable=free;
+      gameEvent('updateRoom',{roomId:next,isJoinable:free,inviteParams:{roomName:next}});
+    }
+  }
+  function portalInvite(code){
+    try{const link=cg?.inviteLink({roomName:code});if(typeof link==='string'&&link.startsWith('https://'))return link}catch{}
+    return code;
+  }
+  function startPortal(open,refreshStatus) {
+    document.getElementById('loading-game')?.remove();
+    if(!cg)return;
+    gameEvent('addSettingsChangeListener',opts=>{
+      platformMuted=!!opts.muteAudio;
+      if(audio&&platformMuted&&audio.state==='running')audio.suspend().catch(()=>{});
+      if(audio&&!platformMuted&&!document.hidden&&audio.state==='suspended')audio.resume().catch(()=>{});
+    });
+    document.addEventListener('visibilitychange',refreshStatus);
+    window.addEventListener('pagehide',()=>portalFrame(false,null,false));
+    let receive=params=>{
+      const value=String(params?.roomName||'').toUpperCase();
+      if(!/^[A-Z2-9]{6}$/.test(value))return false;
+      open(value);return true;
+    };
+    gameEvent('addJoinRoomListener',receive);
+    if(!receive(cg.inviteParams)&&cg.isInstantMultiplayer)open('');
+  }
+
+
 "use strict";
 // Shared palette, lettering and winter scenery adapted from Sack Dash.
 let twinkles=[];
@@ -262,11 +332,11 @@ function menuKeys(e,horizontal=false){
   e.preventDefault();nav.children[Math.max(0,idx)]?.click()
  }
 }
-function readKey(k,d){try{return localStorage.getItem(k)??d}catch{return d}}
-function saveKey(k,v){try{localStorage.setItem(k,v)}catch{}}
+function readKey(k,d){try{return progressStore.getItem(k)??d}catch{return d}}
+function saveKey(k,v){try{progressStore.setItem(k,v)}catch{}}
 let soundOn=readKey('foothillsSound','on')!=='off',audio;
 function chime(notes,duration=.084,gain=.058){
- if(!soundOn)return;
+ if(platformMuted||!soundOn)return;
  try{
   audio??=new (window.AudioContext||window.webkitAudioContext)();if(audio.state==='suspended')audio.resume();
   notes.forEach((n,i)=>{
@@ -292,8 +362,9 @@ function audioButton(cx,cy){
 function settings(){audioButton(W-21,21)
 }
 
-</script>
-<script>
+
+;
+
 "use strict";
 // Santa's face, sleigh, harness and running reindeer share a palette but move independently.
 const winterInk={
@@ -521,8 +592,9 @@ function twinkle(w,h,clock){
  }
 }
 
-</script>
-<script>
+
+;
+
 "use strict";
 const privateRooms=['https://sackdash.github.io','https://foothillsarcade.github.io'].includes(location.origin);
 const roomServer='https://sack-dash-snowfall.ripplingplatypus16.chatgpt.site/api/room';
@@ -664,8 +736,8 @@ function outcome(){return duelRoom.winner===-1?'DRAW!':duelRoom.winner===duelRoo
 async function copyInvite(){
  const r=duelRoom;
  try{
-  await navigator.clipboard.writeText(r.code);
-  if(duelRoom===r)message('ROOM CODE COPIED!',1800)
+  await navigator.clipboard.writeText(portalInvite(r.code));
+  if(duelRoom===r)message('COPIED!',1800)
  }catch{message('SHARE THE SIX CHARACTERS ABOVE')}
 }
 function roomLink(label,y,action){
@@ -681,8 +753,8 @@ function lobbyScreen(){
  const line=r.offline?'RECONNECTING...':note(!ready?'WAITING FOR PLAYER 2...':r.seat===0?'PLAYER 2 JOINED!':'WAITING FOR HOST TO START');
  punch(line,m,y+110,ready?mint:gold);
  if(r.seat===0&&ready)menuButton('START ROUND',y+130,()=>requestSync('start'));
- else menuButton('COPY CODE',y+130,copyInvite);
- if(r.seat===0&&ready)roomLink('COPY CODE',y+177,copyInvite);
+ else menuButton(cg?'COPY INVITE':'COPY CODE',y+130,copyInvite);
+ if(r.seat===0&&ready)roomLink(cg?'COPY INVITE':'COPY CODE',y+177,copyInvite);
  else text('45 SECONDS / 3 LIVES EACH',m,y+177,pale);
  roomLink('LEAVE ROOM',y+208,()=>leaveDuel())
 }
@@ -758,8 +830,9 @@ window.addEventListener('pagehide',e=>{
  if(!e.persisted&&duelRoom)sendDuel('leave',sign(duelRoom)).catch(()=>{})
 });
 
-</script>
-<script>
+
+;
+
 "use strict";
 const heading=wordmark('SLEIGH','RUSH',4);
 const statusLine=document.getElementById('status');
@@ -1247,7 +1320,11 @@ function results(){
  menuButton('FLY AGAIN',y+117,begin);menuButton('MAIN MENU',y+157,()=>setMode('title'),false,false);
  let on=hit('How to play',x-80,y+192,160,23,()=>setMode('help'));punch('HOW TO PLAY',x,y+198,on?gold:cream)
 }
+function shareStatus(){
+ portalFrame(mode==='fly'&&!!game?.active&&!duelRoom?.locked,duelRoom,mode==='lobby'&&!!duelRoom&&duelRoom.players.length<2);
+}
 function paint(){
+ shareStatus();
  hitList=[];
  if(['multi','code','lobby','countdown','locked','duelEnd'].includes(mode)){
   multiScreen()
@@ -1311,9 +1388,18 @@ function frame(now){
  paint();requestAnimationFrame(frame)
 }
 if(!privateRooms)document.getElementById('guide').textContent='Fly with the arrows, WASD or a drag. Follow the star and press Space or tap the gift in the green beam. Press P to pause.';
-document.addEventListener('visibilitychange',()=>{if(document.hidden&&audio?.state==='running')audio.suspend().catch(()=>{});else if(!document.hidden&&soundOn&&audio?.state==='suspended')audio.resume().catch(()=>{})});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&audio?.state==='running')audio.suspend().catch(()=>{});else if(!document.hidden&&!platformMuted&&soundOn&&audio?.state==='suspended')audio.resume().catch(()=>{})});
 refresh();openInvitation();requestAnimationFrame(frame)
 
-</script>
-</body>
-</html>
+
+startPortal(code=>{
+ if(code&&duelRoom?.code===code)return;
+ if(duelRoom)leaveDuel();else multiMenu();
+ if(code){enterCode(code);connectDuel('join')}
+ else connectDuel('create');
+},shareStatus);
+
+}
+launchArcade();
+
+</script></body></html>
