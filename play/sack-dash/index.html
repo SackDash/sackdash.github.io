@@ -52,7 +52,7 @@ async function launchArcade(){
     getItem(k){return platform && k!=='dashRunner'?platform.data.getItem(k):localStorage.getItem(k)},
     setItem(k,v){return platform && k!=='dashRunner'?platform.data.setItem(k,String(v)):localStorage.setItem(k,v)}
   };
-  let platformMuted=!!cg?.settings?.muteAudio,playingNow=false,reportedRoom='',joinable=false;
+  let platformMuted=!!cg?.settings?.muteAudio,playingNow=false,reportedRoom='',joinable=false,inviteUrl='';
   function gameEvent(key,argument){
     if(!cg)return;
     try {
@@ -62,21 +62,25 @@ async function launchArcade(){
   }
   function portalFrame(running,room,free){
     if(!cg)return;
-    running=!!running&&!document.hidden;
+    running=!!running;
     if(running!==playingNow){playingNow=running;gameEvent(running?'gameplayStart':'gameplayStop')}
     const next=room?.code||'';
     if(reportedRoom!==next){
       if(reportedRoom) gameEvent('leftRoom');
-      reportedRoom=next;joinable=null;
+      reportedRoom=next;joinable=null;inviteUrl='';
     }
     if(next&&free!==joinable){
       joinable=free;
       gameEvent('updateRoom',{roomId:next,isJoinable:free,inviteParams:{roomName:next}});
+      inviteUrl=free?getLink(next):'';
     }
   }
-  function portalInvite(code){
+  function getLink(code){
     try{const link=cg?.inviteLink({roomName:code});if(typeof link==='string'&&link.startsWith('https://'))return link}catch{}
     return code;
+  }
+  function portalInvite(code){
+    return code===reportedRoom&&inviteUrl?inviteUrl:getLink(code);
   }
   function startPortal(open,refreshStatus) {
     document.getElementById('loading-game')?.remove();

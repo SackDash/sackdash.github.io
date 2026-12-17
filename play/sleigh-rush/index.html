@@ -58,7 +58,7 @@ async function launchArcade(){
     getItem(k){return platform && k!=='dashRunner'?platform.data.getItem(k):localStorage.getItem(k)},
     setItem(k,v){return platform && k!=='dashRunner'?platform.data.setItem(k,String(v)):localStorage.setItem(k,v)}
   };
-  let platformMuted=!!cg?.settings?.muteAudio,playingNow=false,reportedRoom='',joinable=false;
+  let platformMuted=!!cg?.settings?.muteAudio,playingNow=false,reportedRoom='',joinable=false,inviteUrl='';
   function gameEvent(key,argument){
     if(!cg)return;
     try {
@@ -68,21 +68,25 @@ async function launchArcade(){
   }
   function portalFrame(running,room,free){
     if(!cg)return;
-    running=!!running&&!document.hidden;
+    running=!!running;
     if(running!==playingNow){playingNow=running;gameEvent(running?'gameplayStart':'gameplayStop')}
     const next=room?.code||'';
     if(reportedRoom!==next){
       if(reportedRoom) gameEvent('leftRoom');
-      reportedRoom=next;joinable=null;
+      reportedRoom=next;joinable=null;inviteUrl='';
     }
     if(next&&free!==joinable){
       joinable=free;
       gameEvent('updateRoom',{roomId:next,isJoinable:free,inviteParams:{roomName:next}});
+      inviteUrl=free?getLink(next):'';
     }
   }
-  function portalInvite(code){
+  function getLink(code){
     try{const link=cg?.inviteLink({roomName:code});if(typeof link==='string'&&link.startsWith('https://'))return link}catch{}
     return code;
+  }
+  function portalInvite(code){
+    return code===reportedRoom&&inviteUrl?inviteUrl:getLink(code);
   }
   function startPortal(open,refreshStatus) {
     document.getElementById('loading-game')?.remove();
@@ -1010,7 +1014,7 @@ function obstacle(type,x,y,dir,clock){
 function announce(str){statusLine.textContent=str}
 function setMode(next){
  mode=next;if(next!=='code'){codeInput.hidden=true;codeInput.blur()}held.clear();stick=null;carry=0;rendered='';focus='';hover='';
- if(mode!=='fly')announce({title:'Sleigh Rush',help:'How to play',pause:'Paused',end:'Flight over. '+game?.score+' gifts delivered.'}[mode]||'')
+ shareStatus();if(mode!=='fly')announce({title:'Sleigh Rush',help:'How to play',pause:'Paused',end:'Flight over. '+game?.score+' gifts delivered.'}[mode]||'')
 }
 function begin(){
  let face=duelRoom?(duelRoom.seat===0?1:-1):(Math.random()<.5?-1:1);
@@ -1321,7 +1325,7 @@ function results(){
  let on=hit('How to play',x-80,y+192,160,23,()=>setMode('help'));punch('HOW TO PLAY',x,y+198,on?gold:cream)
 }
 function shareStatus(){
- portalFrame(mode==='fly'&&!!game?.active&&!duelRoom?.locked,duelRoom,mode==='lobby'&&!!duelRoom&&duelRoom.players.length<2);
+ portalFrame(mode==='fly'&&!!game&&!duelRoom?.locked,duelRoom,mode==='lobby'&&!!duelRoom&&duelRoom.players.length<2);
 }
 function paint(){
  shareStatus();
