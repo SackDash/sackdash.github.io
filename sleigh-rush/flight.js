@@ -240,7 +240,7 @@ function damage(type){
  const g=game;g.hp--;g.immune=2.2;g.blink=.18;g.vx*=-.25;g.combo=0;
  burst(g.x,g.y,candy,16);pop(g.x,g.y-28,'OUCH!','#ff9a9f');
  chime([233,174,117],.11);
- announce('Hit '+type+'. '+g.hp+' hearts remaining.');
+ announce('Hit '+type+'. '+g.hp+(g.hp===1?' heart remaining.':' hearts remaining.'));
  if(!g.hp)finish();else if(duelRoom)requestSync()
 }
 function tick(dt){

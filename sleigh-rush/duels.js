@@ -90,7 +90,7 @@ async function syncDuel(r){
   if(d.finished&&mode!=='duelEnd'){
    r.locked=true;r.winner=d.winner;r.confirm=false;
    setMode('duelEnd');chime(r.winner===r.seat?[523,659,784,1046]:[523,440,392]);
-   announce(outcome()+'. You delivered '+r.players[r.seat].score+'. Rival delivered '+r.players[1-r.seat].score+'.')
+   announce(outcome()+' You delivered '+r.players[r.seat].score+'. Rival delivered '+r.players[1-r.seat].score+'.')
   }
  }catch{
   if(duelRoom===r){
@@ -131,7 +131,7 @@ function lockFlight(){
  const r=duelRoom;if(!r||r.locked)return;
  r.locked=true;r.confirm=false;
  game.packages=[];game.blink=0;
- setMode('locked');announce('Score locked at '+game.score+' gifts.');chime([440,330,262]);
+ setMode('locked');announce('Score locked at '+game.score+(game.score===1?' gift.':' gifts.'));chime([440,330,262]);
  requestSync()
 }
 function outcome(){return duelRoom.winner===-1?'DRAW!':duelRoom.winner===duelRoom.seat?'YOU WIN!':'RIVAL WINS!'}
@@ -163,10 +163,11 @@ function lobbyScreen(){
 function raceHud(){
  const r=duelRoom,op=r.players[1-r.seat],m=round(W/2);
  smallControl('Leave match','exit',W-20,20,multiBack);
- const x=W>=500?m-123:56, y=W>=500?12:37;
- badge(x-48,y,96,17,op.locked?'#c9789b':'#807abb');
- text((r.offline?'OFFLINE':op.locked?'OUT':'RIVAL')+' '+String(op.score).padStart(2,'0'),x-15,y+5,op.locked?gold:ice,1,'center',1);
- for(let i=0;i<3;i++)icon('heart',x+17+11*i,y+8,i<op.lives?'#ff5971':'#54527b')
+ const x=W>=510?m-125:59, y=W>=510?12:37;
+ badge(x-51,y,102,17,op.locked?'#c9789b':'#807abb');
+ if(r.offline){text('RECONNECTING',x,y+5,gold);return}
+ text((op.locked?'OUT':'RIVAL')+' '+String(op.score).padStart(2,'0'),x-17,y+5,op.locked?gold:ice,1,'center',1);
+ for(let i=0;i<3;i++)icon('heart',x+19+11*i,y+8,i<op.lives?'#ff5971':'#54527b')
 }
 function quitPanel(){
  const m=round(W/2),y=panel('LEAVE MATCH?',151);
